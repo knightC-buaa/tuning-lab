@@ -29,7 +29,7 @@ uint64_t body()
     const off_t total = static_cast<off_t>(kFileSize);
     while (offset < total) {
         const std::size_t want = std::min<std::size_t>(kChunkBytes, kFileSize - static_cast<std::size_t>(offset));
-        const ssize_t n = ::sendfile(g_sink.client_fd(), g_file_fd, &offset, want);
+        const ssize_t n = ::sendfile(g_sink.client_fd(), g_file_fd.get(), &offset, want);
         if (n > 0) {
             sent += static_cast<std::size_t>(n);
         } else if (n < 0 && errno == EINTR) {

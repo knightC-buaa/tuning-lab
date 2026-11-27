@@ -337,8 +337,43 @@ private:
     std::thread thread_;
 };
 
+// 进程级只读 fd：init 时打开，静态析构时关闭，避免只靠进程退出回收。
+class OwnedFd
+{
+public:
+    OwnedFd() = default;
+    ~OwnedFd()
+    {
+        reset();
+    }
+
+    OwnedFd(const OwnedFd&) = delete;
+    OwnedFd& operator=(const OwnedFd&) = delete;
+
+    int get() const noexcept
+    {
+        return fd_;
+    }
+
+    bool valid() const noexcept
+    {
+        return fd_ >= 0;
+    }
+
+    void reset(int fd = -1) noexcept
+    {
+        if (fd_ >= 0) {
+            ::close(fd_);
+        }
+        fd_ = fd;
+    }
+
+private:
+    int fd_ = -1;
+};
+
 inline TcpSink g_sink;
-inline int g_file_fd = -1;
+inline OwnedFd g_file_fd;
 
 // 发送端遇到 socket 错误时统一抛出可诊断的 std::runtime_error。SIGPIPE 已被
 // 忽略，对端断开表现为 EPIPE/ECONNRESET；若 sink 线程记录了具体错误则一并
@@ -358,10 +393,10 @@ inline int g_file_fd = -1;
 // 建文件、预热缓存、建连接、启动 sink 线程。
 inline void init_base()
 {
-    if (g_file_fd >= 0) {
+    if (g_file_fd.valid()) {
         return;  // bench::run 只调用一次 init()；保持幂等以便复用。
     }
-    g_file_fd = open_data_file();
+    g_file_fd.reset(open_data_file());
     g_sink.start();  // 失败抛 bench::Skip
 }
 

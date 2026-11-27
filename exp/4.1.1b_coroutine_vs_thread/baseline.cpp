@@ -26,8 +26,48 @@ struct ThreadArg
     int index;
 };
 
+// pthread_attr_t 需要显式 destroy；包成对象让静态析构负责回收，避免只靠
+// 进程退出。初始化放在 init() 里，因此 init() 返回错误码而不是抛异常——
+// 静态初始化期抛异常会直接 terminate。
+class ThreadAttr
+{
+public:
+    ThreadAttr() = default;
+    ~ThreadAttr()
+    {
+        reset();
+    }
+
+    ThreadAttr(const ThreadAttr&) = delete;
+    ThreadAttr& operator=(const ThreadAttr&) = delete;
+
+    int init() noexcept
+    {
+        const int rc = ::pthread_attr_init(&attr_);
+        initialized_ = (rc == 0);
+        return rc;
+    }
+
+    void reset() noexcept
+    {
+        if (initialized_) {
+            ::pthread_attr_destroy(&attr_);
+            initialized_ = false;
+        }
+    }
+
+    pthread_attr_t* get() noexcept
+    {
+        return &attr_;
+    }
+
+private:
+    pthread_attr_t attr_{};
+    bool initialized_ = false;
+};
+
 // 线程句柄、参数与 attr 在 init() 准备并复用，body() 不做大块分配。
-pthread_attr_t g_attr;
+ThreadAttr g_attr;
 std::vector<pthread_t> g_threads;
 std::vector<ThreadArg> g_args;
 
@@ -167,13 +207,13 @@ void init()
     init_base();
     check_task_capacity();
 
-    const int attr_rc = ::pthread_attr_init(&g_attr);
+    const int attr_rc = g_attr.init();
     if (attr_rc != 0) {
         throw bench::Skip(std::string("pthread_attr_init 失败: ") + std::strerror(attr_rc));
     }
-    const int stack_rc = ::pthread_attr_setstacksize(&g_attr, kThreadStackBytes);
+    const int stack_rc = ::pthread_attr_setstacksize(g_attr.get(), kThreadStackBytes);
     if (stack_rc != 0) {
-        ::pthread_attr_destroy(&g_attr);
+        g_attr.reset();
         throw bench::Skip(std::string("pthread_attr_setstacksize 失败: ") + std::strerror(stack_rc));
     }
 
@@ -189,7 +229,7 @@ uint64_t body()
 {
     int created = 0;
     for (int i = 0; i < kTasks; ++i) {
-        const int rc = ::pthread_create(&g_threads[static_cast<std::size_t>(i)], &g_attr, &task_main,
+        const int rc = ::pthread_create(&g_threads[static_cast<std::size_t>(i)], g_attr.get(), &task_main,
                                         &g_args[static_cast<std::size_t>(i)]);
         if (rc != 0) {
             for (int j = 0; j < created; ++j) {

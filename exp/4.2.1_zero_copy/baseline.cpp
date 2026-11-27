@@ -33,7 +33,7 @@ uint64_t body()
         // 短读要循环到读满 want 字节。
         std::size_t got = 0;
         while (got < want) {
-            const ssize_t n = ::pread(g_file_fd, buf.data() + got, want - got, offset + static_cast<off_t>(got));
+            const ssize_t n = ::pread(g_file_fd.get(), buf.data() + got, want - got, offset + static_cast<off_t>(got));
             if (n > 0) {
                 got += static_cast<std::size_t>(n);
             } else if (n < 0 && errno == EINTR) {
