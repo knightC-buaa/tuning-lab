@@ -57,7 +57,7 @@
 | 检查 | 关闭原因 |
 |---|---|
 | `portability-avoid-pragma-once` | 全项目统一使用 `#pragma once` |
-| `cppcoreguidelines-avoid-non-const-global-variables` | `g_*` 是基准夹具，需要在 `init()` 中初始化、在 `body()` 中读取 |
+| `cppcoreguidelines-avoid-non-const-global-variables` | `g_*` 是基准夹具；`bench::Body` 是无参函数指针，`init()` 与 `body()` 之间只能通过文件作用域变量传递状态，改成捕获式 `std::function` 会在计时区间引入间接调用 |
 | `cppcoreguidelines-macro-usage` | `BENCH_MAIN` 是刻意的入口宏 |
 | `modernize-deprecated-headers` | 4.1.1b 使用 POSIX `clock_nanosleep`，必须包含 `<time.h>` |
 | `misc-include-cleaner` | 对宏与传递包含噪声过大 |
