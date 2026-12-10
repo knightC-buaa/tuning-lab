@@ -6,3 +6,4 @@ results/*
 *.o
 __pycache__/
 .vscode/
+tmp/
